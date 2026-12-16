@@ -8,7 +8,7 @@ Entry for the make.fun spot the difference bounty: https://make.fun/bounty/best-
 
 Two pictures of the same place sit side by side. Some details changed between them. Click the changed detail in either picture and both copies get ringed. The counter at the top says how many are still hiding.
 
-There are six scenes, from a rainy bookshop street to a botanical dome under glass. Each one holds seven to ten differences: a shop number, a cat that left its crate, a cable car that changed colour, a menu price, a frog that hopped away. Later scenes hide more of them and give you a tighter par time.
+There are six scenes, from a rainy bookshop street to a botanical dome under glass. Each one holds eight to ten differences: a shop number, a cat that left its crate, a cable car that changed colour, a menu price, a frog that hopped away. Later scenes hide more of them and give you a tighter par time.
 
 A find pays 1000 points, and finds in a row pay more. A wrong click costs 200 and tells you whether you were warm or cold. Three hints per scene draw a wide dashed ring near one remaining difference, for 300 points each. Holding flip-compare ghosts picture B over picture A for a few seconds; finds refill that meter. There is a magnifier lens for close work, a keyboard reticle, stars for beating par, and best scores kept in the browser.
 

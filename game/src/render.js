@@ -278,7 +278,7 @@ export function createRenderer(canvas) {
     // Magnifier lens over whichever picture the mouse is in.
     if (state.magnifier && state.mouse.panel >= 0 && state.screen === 'play') {
       const panel = PANELS[state.mouse.panel];
-      const lensR = 92;
+      const lensR = 58;
       const zoom = 1.85;
       const mx = Math.min(panel.x + panel.w - 8, Math.max(panel.x + 8, state.mouse.x));
       const my = Math.min(panel.y + panel.h - 8, Math.max(panel.y + 8, state.mouse.y));
@@ -316,9 +316,9 @@ export function createRenderer(canvas) {
     function lineHandle(mx, my, lensR) {
       c.beginPath();
       c.moveTo(mx + lensR * 0.72, my + lensR * 0.72);
-      c.lineTo(mx + lensR * 0.72 + 44, my + lensR * 0.72 + 44);
+      c.lineTo(mx + lensR * 0.72 + 30, my + lensR * 0.72 + 30);
       c.strokeStyle = '#8a5f42';
-      c.lineWidth = 15;
+      c.lineWidth = 11;
       c.lineCap = 'round';
       c.stroke();
     }

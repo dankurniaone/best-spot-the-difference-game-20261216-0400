@@ -844,17 +844,25 @@ function paintReef(c, alt, t) {
   ell(c, tx + tFlip * 56, ty + 1, 5, 3, '#f2a7c3');
   // Angelfish (difference: stripes).
   fish(c, 438, 176 + Math.sin(t * 1.3) * 5, 1.65, '#ffd166', -1, !alt('angelfish'));
-  // Bubble column (difference: how many).
-  const bubbleCount = alt('bubbles') ? 15 : 6;
+  // Bubble column (difference: how many). Both pictures use fixed, evenly
+  // spaced slots over the same span, so no two bubbles ever land on top of
+  // each other: picture A gets one strand of six, picture B two staggered
+  // strands of eleven. They only sway and bob a pixel or two in place.
+  const manyBubbles = alt('bubbles');
+  const bubbleCount = manyBubbles ? 11 : 6;
   for (let i = 0; i < bubbleCount; i += 1) {
-    const by = 196 - ((i * 37 + t * 34) % 150);
-    const bx = 318 + Math.sin(i * 2.4 + t * 2) * 13;
+    const by = 198 - i * (manyBubbles ? 12 : 24) + Math.sin(t * 1.6 + i * 0.9) * 1.6;
+    const strand = manyBubbles ? (i % 2 ? 11 : -11) : 0;
+    const bx = 318 + strand + Math.sin(t * 1.4 + i * 1.1) * 2;
+    const br = manyBubbles ? 4.6 + (i % 3) * 0.9 : 5.5 + (i % 3) * 1.2;
     c.beginPath();
-    c.arc(bx, by, 4 + (i % 4) * 2.2, 0, Math.PI * 2);
-    c.strokeStyle = 'rgba(230,250,255,0.85)';
-    c.lineWidth = 1.8;
+    c.arc(bx, by, br, 0, Math.PI * 2);
+    c.fillStyle = 'rgba(205,242,255,0.12)';
+    c.fill();
+    c.strokeStyle = 'rgba(230,250,255,0.9)';
+    c.lineWidth = 2;
     c.stroke();
-    circ(c, bx - 2, by - 2, 1.6, 'rgba(255,255,255,0.9)');
+    circ(c, bx - br * 0.35, by - br * 0.35, 1.5, 'rgba(255,255,255,0.9)');
   }
   ell(c, 318, 216, 30, 10, '#8a9a7a');
   // Seahorse (difference: present or gone).

@@ -289,7 +289,9 @@ function stageShot(name) {
       message: 'Hint: look inside the dashed ring. -300', messageKind: 'info',
     });
     state.magnifier = true;
-    state.mouse = { x: PANELS[0].x + 253, y: PANELS[0].y + 475, panel: 0 };
+    // Lens centred just above the diving helmet, small enough that the
+    // starfish and fan-coral rings beside it stay fully in view.
+    state.mouse = { x: PANELS[0].x + 238, y: PANELS[0].y + 460, panel: 0 };
   } else if (name === 'bakery') {
     stageRun(4, [0, 4, 8], {
       elapsed: 51, score: 3400, streak: 2, flipping: true, flipMeter: 0.62,
@@ -310,8 +312,13 @@ function stageShot(name) {
       message: 'Found it: the cat left the crate. +1300',
     });
   }
+  // Re-assert the staged mouse on every paint: a browser can fire a
+  // pointermove sync at load, which would otherwise move the lens (or
+  // drop it) before the staged frame is captured.
+  const stagedMouse = { ...state.mouse };
   let painted = 0;
   function paint() {
+    state.mouse = { ...stagedMouse };
     renderer.draw(state);
     painted += 1;
     if (painted < 3) requestAnimationFrame(paint);
