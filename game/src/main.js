@@ -6,7 +6,7 @@
 
 import { PANELS, SCENE_SIZE, BEST_KEY } from './config.js';
 import { SCENES } from './scenes.js';
-import { createRun, guessAt, useHint, tickRun, remaining, clueSummary, markSweep } from './game.js';
+import { createRun, guessAt, useHint, tickRun, remaining, clueSummary, setSeam, toggleSeam } from './game.js';
 import { paintScene } from './paint.js';
 import { createRenderer } from './render.js';
 import { sound } from './audio.js';
@@ -153,14 +153,18 @@ function panelAt(stageX, stageY) {
   return -1;
 }
 
+let draggingSeam = false;
+
 canvas.addEventListener('pointermove', (event) => {
   const pos = renderer.toStage(event.clientX, event.clientY);
   state.mouse = { x: pos.x, y: pos.y, panel: panelAt(pos.x, pos.y) };
-  if (state.screen === 'play' && state.mouse.panel >= 0) {
-    const p = PANELS[state.mouse.panel];
-    markSweep(state.run, (pos.x - p.x) / p.w * SCENE_SIZE, (pos.y - p.y) / p.h * SCENE_SIZE);
+  if (draggingSeam && state.screen === 'play') {
+    const p = PANELS[0];
+    setSeam(state.run, (pos.x - p.x) / p.w * SCENE_SIZE);
   }
 });
+
+canvas.addEventListener('pointerup', () => { draggingSeam = false; });
 
 canvas.addEventListener('pointerdown', (event) => {
   sound.unlock();
@@ -177,6 +181,12 @@ canvas.addEventListener('pointerdown', (event) => {
   const p = PANELS[panel];
   const x = (pos.x - p.x) / p.w * SCENE_SIZE;
   const y = (pos.y - p.y) / p.h * SCENE_SIZE;
+  // Grabbing near the seam drags it instead of guessing.
+  if (panel === 0 && state.run.seam > 0 && Math.abs(x - state.run.seam) < 20) {
+    draggingSeam = true;
+    setSeam(state.run, x);
+    return;
+  }
   state.reticle = { panel, x, y, visible: false };
   applyGuess(x, y, panel);
 });
@@ -213,6 +223,18 @@ window.addEventListener('keydown', (event) => {
       break;
     case 'KeyZ':
       state.magnifier = !state.magnifier;
+      break;
+    case 'KeyS':
+      if (state.screen === 'play') {
+        toggleSeam(state.run);
+        sound.click();
+      }
+      break;
+    case 'Comma':
+      if (state.screen === 'play') setSeam(state.run, state.run.seam - 24);
+      break;
+    case 'Period':
+      if (state.screen === 'play') setSeam(state.run, state.run.seam + 24);
       break;
     case 'Tab':
       state.reticle.panel = state.reticle.panel === 0 ? 1 : 0;
@@ -282,11 +304,9 @@ function stageRun(sceneIndex, foundIndexes, options = {}) {
       until: run.elapsed + 30,
     };
   }
-  // Seed the sweep map so staged frames show searched cells ticked off:
-  // the top row done, a few more cells below it.
-  (options.swept ?? [0, 1, 2, 3, 4, 5, 9]).forEach((index) => { run.swept[index] = true; });
-  run.sweptRows[0] = true;
-  run.sweepBonus = 200;
+  run.seam = options.seam ?? 300;
+  run.seamFinds = options.seamFinds ?? 1;
+  run.seamBonus = run.seamFinds * 250;
   run.message = {
     text: options.message || '',
     kind: options.messageKind || 'good',
@@ -300,7 +320,7 @@ function stageRun(sceneIndex, foundIndexes, options = {}) {
 function stageShot(name) {
   if (name === 'reef') {
     stageRun(2, [0, 1, 2, 3, 6], {
-      elapsed: 68, score: 7250, streak: 4, hintsLeft: 2, hintAround: 7,
+      elapsed: 68, score: 7250, streak: 4, hintsLeft: 2, hintAround: 7, seam: 0,
       message: 'Hint: a vanished difference hides in the ring. -300', messageKind: 'info',
     });
     state.magnifier = true;
@@ -309,12 +329,12 @@ function stageShot(name) {
     state.mouse = { x: PANELS[0].x + 238, y: PANELS[0].y + 460, panel: 0 };
   } else if (name === 'bakery') {
     stageRun(4, [0, 4, 8], {
-      elapsed: 51, score: 3400, streak: 2, flipping: true, flipMeter: 0.62,
+      elapsed: 51, score: 3400, streak: 2, flipping: true, flipMeter: 0.62, seam: 0,
       message: 'Flip compare: picture B ghosted over picture A.', messageKind: 'info',
     });
   } else if (name === 'alpine') {
     stageRun(3, [0, 1, 3, 4, 7], {
-      elapsed: 88, score: 9150, streak: 5, recentFind: 0, popupPoints: 1600,
+      elapsed: 88, score: 9150, streak: 5, recentFind: 0, popupPoints: 1600, seam: 250,
       message: 'Found it: the far cable car turned green. +1600',
     });
     // Twin cursor resting on the banner, ghost ring marking picture B.
@@ -328,7 +348,8 @@ function stageShot(name) {
     // cat find is still floating its score popup.
     stageRun(0, [0, 1, 2, 4], {
       elapsed: 42, score: 4650, streak: 3, recentFind: 4, popupPoints: 1300,
-      message: '',
+      seam: 348, message: 'Drag the seam: left of it is picture B.',
+      messageKind: 'info',
     });
     state.mouse = { x: PANELS[0].x + 119, y: PANELS[0].y + 390, panel: 0 };
   }
@@ -417,7 +438,6 @@ function frame(now) {
   state.time += dt;
   if (state.screen === 'play') {
     tickRun(state.run, dt);
-    if (state.reticle.visible) markSweep(state.run, state.reticle.x, state.reticle.y);
     if (pendingCompleteAt && now >= pendingCompleteAt) {
       state.screen = 'complete';
       pendingCompleteAt = 0;

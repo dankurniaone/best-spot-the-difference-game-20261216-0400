@@ -31,54 +31,40 @@ export function createRun(sceneIndex) {
     lastFoundLabel: '',
     lastFindAt: -Infinity,
     popups: [],
-    swept: new Array(SWEEP_CELLS).fill(false),
-    sweptRows: new Array(SWEEP_SIDE).fill(false),
-    sweepBonus: 0,
+    seam: 300,
+    seamFinds: 0,
+    seamBonus: 0,
   };
 }
 
-// The sweep map: the picture is a 4x4 grid of named cells (A1 top-left to
-// D4 bottom-right). Moving the cursor or reticle through a cell marks it
-// swept in both pictures, so the hunt becomes systematic instead of
-// re-scanning the same corner. Finishing a whole row pays a sweep bonus.
-export const SWEEP_SIDE = 4;
-export const SWEEP_CELLS = SWEEP_SIDE * SWEEP_SIDE;
-export const SWEEP_ROW_BONUS = 200;
+// The seam: a draggable wipe inside picture A. Left of the seam you see
+// picture B, right of it picture A, so one slow drag across a suspicious
+// corner makes changed details jump while unchanged ones sit still.
+// seam is a scene-space x; 0 parks it off the left edge (plain picture A).
+export const SEAM_FIND_BONUS = 250;
+export const SEAM_REACH = 90;
 
-export function cellIndexAt(x, y) {
-  const col = Math.min(SWEEP_SIDE - 1, Math.max(0, Math.floor(x / 600 * SWEEP_SIDE)));
-  const row = Math.min(SWEEP_SIDE - 1, Math.max(0, Math.floor(y / 600 * SWEEP_SIDE)));
-  return row * SWEEP_SIDE + col;
+export function setSeam(run, x) {
+  run.seam = Math.min(600, Math.max(0, Math.round(x)));
+  return run.seam;
 }
 
-export function cellName(index) {
-  return `${'ABCD'[index % SWEEP_SIDE]}${Math.floor(index / SWEEP_SIDE) + 1}`;
+export function toggleSeam(run) {
+  run.seam = run.seam > 0 ? 0 : 300;
+  return run.seam;
 }
 
-export function sweepPercent(run) {
-  return Math.round(run.swept.filter(Boolean).length / SWEEP_CELLS * 100);
+/** True when a find in picture A lands close enough to the seam to pay. */
+export function seamPays(run, diff, panel) {
+  return panel === 0 && run.seam > 0 && Math.abs(diff.x - run.seam) <= SEAM_REACH;
 }
 
-/**
- * Mark the cell under (x, y) swept. Returns the row letter when that
- * completes a row for the first time (and pays the bonus), else null.
- */
-export function markSweep(run, x, y) {
-  if (run.complete || x < 0 || x > 600 || y < 0 || y > 600) return null;
-  const index = cellIndexAt(x, y);
-  if (run.swept[index]) return null;
-  run.swept[index] = true;
-  const row = Math.floor(index / SWEEP_SIDE);
-  const rowDone = [0, 1, 2, 3].every((col) => run.swept[row * SWEEP_SIDE + col]);
-  if (rowDone && !run.sweptRows[row]) {
-    run.sweptRows[row] = true;
-    run.sweepBonus += SWEEP_ROW_BONUS;
-    run.score += SWEEP_ROW_BONUS;
-    run.popups.push({ x, y, points: SWEEP_ROW_BONUS, at: run.elapsed });
-    say(run, `Row ${row + 1} swept clean. +${SWEEP_ROW_BONUS}`, 'good', 2.2);
-    return row + 1;
-  }
-  return null;
+/** Plain words for where a difference hides, for hint messages. */
+export function quadrantName(diff) {
+  const vertical = diff.y < 200 ? 'top' : diff.y > 400 ? 'bottom' : 'middle';
+  const horizontal = diff.x < 200 ? 'left' : diff.x > 400 ? 'right' : 'centre';
+  return vertical === 'middle' && horizontal === 'centre'
+    ? 'dead centre' : `${vertical}-${horizontal}`;
 }
 
 /**
@@ -168,7 +154,12 @@ export function guessAt(run, x, y, panel) {
     run.lastFindAt = run.elapsed;
     run.streak += 1;
     run.bestStreak = Math.max(run.bestStreak, run.streak);
-    const points = SCORE.find + (run.streak - 1) * SCORE.streakStep;
+    const seamBonus = seamPays(run, run.scene.diffs[index], panel) ? SEAM_FIND_BONUS : 0;
+    if (seamBonus) {
+      run.seamFinds += 1;
+      run.seamBonus += seamBonus;
+    }
+    const points = SCORE.find + (run.streak - 1) * SCORE.streakStep + seamBonus;
     run.score += points;
     run.popups.push({ x, y, points, at: run.elapsed });
     run.flipMeter = Math.min(1, run.flipMeter + FLIP_REFILL);
@@ -182,7 +173,9 @@ export function guessAt(run, x, y, panel) {
       say(run, 'Every difference found.', 'good', 6);
       return 'complete';
     }
-    say(run, `Found it: ${run.lastFoundLabel}. +${points}`, 'good');
+    say(run, seamBonus
+      ? `Seam find: ${run.lastFoundLabel}. +${points}`
+      : `Found it: ${run.lastFoundLabel}. +${points}`, 'good');
     return 'found';
   }
   const already = run.scene.diffs.some((diff, i) => run.found[i]
@@ -229,7 +222,7 @@ export function useHint(run) {
   };
   run.hintsLeft -= 1;
   run.score = Math.max(0, run.score + SCORE.hint);
-  say(run, `Hint: a ${clueKind(pick.diff)} difference hides near cell ${cellName(cellIndexAt(pick.diff.x, pick.diff.y))}. ${SCORE.hint}`, 'info');
+  say(run, `Hint: a ${clueKind(pick.diff)} difference hides ${quadrantName(pick.diff)}. ${SCORE.hint}`, 'info');
   return true;
 }
 

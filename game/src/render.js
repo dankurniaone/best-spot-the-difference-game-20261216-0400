@@ -8,7 +8,7 @@
 import { STAGE, PANELS, SCENE_SIZE, INK, FONT, DISPLAY_FONT, COMBO_SECONDS } from './config.js';
 import { SCENES } from './scenes.js';
 import { paintScene } from './paint.js';
-import { remaining, foundCount, starsFor, formatTime, clueKind, clueSummary, CLUE_COLOURS, SWEEP_SIDE, cellName, sweepPercent } from './game.js';
+import { remaining, foundCount, starsFor, formatTime, clueKind, clueSummary, CLUE_COLOURS } from './game.js';
 
 function rr(c, x, y, w, h, r) {
   c.beginPath();
@@ -129,7 +129,8 @@ export function createRenderer(canvas) {
       text(c, value, x, 62, i === 1 ? 27 : 31, i === 2 && run.streak > 1 ? INK.gold : INK.cream,
         'left', 800);
     });
-    text(c, `swept ${sweepPercent(run)}% of grid`, 826, 94, 14, INK.mint, 'left', 700);
+    text(c, run.seam > 0 ? 'drag the seam in A' : 'seam parked (S)',
+      826, 94, 14, INK.mint, 'left', 700);
     // Par progress bar under the clock.
     const parRatio = Math.min(1, run.elapsed / run.scene.par);
     rr(c, 976, 86, 132, 8, 4);
@@ -208,35 +209,52 @@ export function createRenderer(canvas) {
       }
       const sx = panel.w / SCENE_SIZE;
       const sy = panel.h / SCENE_SIZE;
-      // Sweep map: cells the cursor has searched get a faint wash and a
-      // tick, unswept cells keep their coordinate label. Both pictures
-      // share the map, so one pass covers the pair.
-      const cellW = panel.w / SWEEP_SIDE;
-      const cellH = panel.h / SWEEP_SIDE;
-      for (let row = 0; row < SWEEP_SIDE; row += 1) {
-        for (let col = 0; col < SWEEP_SIDE; col += 1) {
-          const index = row * SWEEP_SIDE + col;
-          const cx = panel.x + col * cellW;
-          const cy = panel.y + row * cellH;
-          if (run.swept[index]) {
-            c.fillStyle = 'rgba(94,224,184,0.10)';
-            c.fillRect(cx, cy, cellW, cellH);
-            text(c, '✓', cx + cellW - 16, cy + 16, 15, 'rgba(94,224,184,0.85)', 'center', 900);
-          } else if (!run.complete) {
-            text(c, cellName(index), cx + 20, cy + cellH - 16, 12.5,
-              'rgba(255,255,255,0.42)', 'center', 800);
-          }
-        }
-      }
-      c.strokeStyle = 'rgba(255,255,255,0.13)';
-      c.lineWidth = 1.4;
-      for (let i = 1; i < SWEEP_SIDE; i += 1) {
+      // The seam wipe: left of the seam inside picture A is picture B.
+      // Dragging it across a corner makes changed details jump.
+      if (variant === 0 && run.seam > 0 && !run.flipping) {
+        const seamX = panel.x + run.seam * sx;
+        c.save();
         c.beginPath();
-        c.moveTo(panel.x + i * cellW, panel.y);
-        c.lineTo(panel.x + i * cellW, panel.y + panel.h);
-        c.moveTo(panel.x, panel.y + i * cellH);
-        c.lineTo(panel.x + panel.w, panel.y + i * cellH);
+        c.rect(panel.x, panel.y, run.seam * sx, panel.h);
+        c.clip();
+        c.drawImage(panelCanvases[1], panel.x + shakeX, panel.y);
+        c.restore();
+        c.beginPath();
+        c.moveTo(seamX, panel.y);
+        c.lineTo(seamX, panel.y + panel.h);
+        c.strokeStyle = 'rgba(10,14,28,0.55)';
+        c.lineWidth = 7;
         c.stroke();
+        c.beginPath();
+        c.moveTo(seamX, panel.y);
+        c.lineTo(seamX, panel.y + panel.h);
+        c.strokeStyle = INK.gold;
+        c.lineWidth = 3.4;
+        c.stroke();
+        // Drag handle, mid-height, with arrows either way.
+        const hy = panel.y + panel.h / 2;
+        c.beginPath();
+        c.arc(seamX, hy, 21, 0, Math.PI * 2);
+        c.fillStyle = INK.gold;
+        c.fill();
+        c.strokeStyle = '#141a2e';
+        c.lineWidth = 3;
+        c.stroke();
+        c.fillStyle = '#141a2e';
+        c.beginPath();
+        c.moveTo(seamX - 13, hy);
+        c.lineTo(seamX - 4, hy - 7);
+        c.lineTo(seamX - 4, hy + 7);
+        c.closePath();
+        c.moveTo(seamX + 13, hy);
+        c.lineTo(seamX + 4, hy - 7);
+        c.lineTo(seamX + 4, hy + 7);
+        c.closePath();
+        c.fill();
+        chip(c, panel.x + 14, panel.y + panel.h - 42, 'B', 'rgba(16,24,43,0.82)', INK.gold);
+        if (run.seam < 520) {
+          chip(c, seamX + 14, panel.y + panel.h - 42, 'A', 'rgba(16,24,43,0.82)', INK.cream);
+        }
       }
       // Hint ring, dashed gold, in both pictures.
       if (run.hintRing) {
@@ -548,7 +566,7 @@ export function createRenderer(canvas) {
         x + w - 16, y + 214, 15, INK.faint, 'right', 600);
       state.buttons.push({ id: `scene-${index}`, x, y, w, h });
     });
-    text(c, 'Keys 1-6 jump to a scene  ·  H hint  ·  B flip-compare  ·  Z lens  ·  P pause  ·  R restart  ·  M sound',
+    text(c, 'Drag the seam in picture A  ·  H hint  ·  B flip-compare  ·  Z lens  ·  S seam  ·  P pause  ·  R restart',
       640, 752, 16.5, INK.muted, 'center', 600);
     text(c, 'Esc or click a card to play', 640, 780, 15, INK.faint, 'center', 600);
   }
@@ -592,16 +610,15 @@ export function createRenderer(canvas) {
     });
     const card = drawOverlayCard(state, 'Scene complete', [
       `${run.scene.name} — all ${run.scene.diffs.length} differences found`,
-      `Time ${formatTime(run.elapsed)} (par ${formatTime(run.scene.par)})   ·   wrong clicks ${run.wrong}   ·   swept ${sweepPercent(run)}%`,
-      `Par bonus ${run.parBonus ? `+${run.parBonus.toLocaleString('en-US')}` : '0'}   ·   sweep bonus +${run.sweepBonus.toLocaleString('en-US')}   ·   Score ${run.score.toLocaleString('en-US')}`,
+      `Time ${formatTime(run.elapsed)} (par ${formatTime(run.scene.par)})   ·   wrong clicks ${run.wrong}   ·   seam finds ${run.seamFinds}`,
+      `Par bonus ${run.parBonus ? `+${run.parBonus.toLocaleString('en-US')}` : '0'}   ·   seam bonus +${run.seamBonus.toLocaleString('en-US')}   ·   Score ${run.score.toLocaleString('en-US')}`,
       '— case file —',
     ], Math.ceil(run.scene.diffs.length / 2) * 30 + 12, 720);
-    // The case file: every find stamped with its grid cell, two columns.
+    // The case file: every find named, two columns.
     run.scene.diffs.forEach((diff, i) => {
       const col = i % 2;
       const row = Math.floor(i / 2);
-      const cell = cellName(Math.floor(diff.y / 150) * SWEEP_SIDE + Math.floor(diff.x / 150));
-      text(c, `✓ ${diff.label} (${cell})`, card.x + 36 + col * 348,
+      text(c, `✓ ${diff.label}`, card.x + 36 + col * 348,
         card.y + 116 + 4 * 36 + row * 30, 14.5, INK.mint, 'left', 600);
     });
     text(c, '★'.repeat(stars) + '☆'.repeat(3 - stars), 640, card.y + 96, 34, INK.gold, 'center', 700);

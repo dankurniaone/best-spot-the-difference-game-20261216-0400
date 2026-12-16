@@ -4,7 +4,7 @@
 // full clear completes the scene with a par bonus.
 
 import { SCENES } from './game/src/scenes.js';
-import { createRun, guessAt, useHint, remaining, starsFor, clueKind, clueSummary, tickRun, markSweep, sweepPercent, cellName, cellIndexAt } from './game/src/game.js';
+import { createRun, guessAt, useHint, remaining, starsFor, clueKind, clueSummary, tickRun, setSeam, toggleSeam, seamPays, quadrantName } from './game/src/game.js';
 
 let failures = 0;
 function check(ok, label) {
@@ -74,18 +74,19 @@ check(combo.streak === 0, 'combo drains after the window');
 guessAt(combo, combo.scene.diffs[2].x, combo.scene.diffs[2].y, 0);
 check(combo.streak === 1, 'late find restarts the streak at one');
 
-// Sweep map: cells name correctly, a finished row pays once.
-const sweep = createRun(0);
-check(cellName(cellIndexAt(10, 10)) === 'A1' && cellName(cellIndexAt(590, 590)) === 'D4',
-  'sweep cells run A1 to D4');
-check(markSweep(sweep, 75, 75) === null && sweepPercent(sweep) === 6, 'one cell swept, 6%');
-markSweep(sweep, 225, 75);
-markSweep(sweep, 375, 75);
-const beforeBonus = sweep.score;
-check(markSweep(sweep, 525, 75) === 1 && sweep.score === beforeBonus + 200,
-  'finishing row 1 pays the sweep bonus');
-check(markSweep(sweep, 525, 75) === null && sweep.score === beforeBonus + 200,
-  'sweep bonus pays only once per row');
+// The seam: clamps, toggles, and pays only for near-seam finds in A.
+const seamRun = createRun(0);
+check(setSeam(seamRun, 9999) === 600 && setSeam(seamRun, -5) === 0, 'seam clamps to the picture');
+check(toggleSeam(seamRun) === 300 && toggleSeam(seamRun) === 0, 'seam toggles parked and back');
+setSeam(seamRun, seamRun.scene.diffs[0].x);
+check(seamPays(seamRun, seamRun.scene.diffs[0], 0), 'find on the seam pays');
+check(!seamPays(seamRun, seamRun.scene.diffs[0], 1), 'find in picture B does not pay seam bonus');
+const seamScore = seamRun.score;
+guessAt(seamRun, seamRun.scene.diffs[0].x, seamRun.scene.diffs[0].y, 0);
+check(seamRun.score === seamScore + 1250 && seamRun.seamFinds === 1,
+  `seam find pays 1000 + 250 (score ${seamRun.score})`);
+check(quadrantName({ x: 80, y: 80 }) === 'top-left'
+  && quadrantName({ x: 300, y: 300 }) === 'dead centre', 'hint quadrants read plainly');
 
 console.log(failures ? `\n${failures} check(s) failed` : '\nall checks green');
 process.exitCode = failures ? 1 : 0;
