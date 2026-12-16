@@ -6,7 +6,7 @@
 
 import { PANELS, SCENE_SIZE, BEST_KEY } from './config.js';
 import { SCENES } from './scenes.js';
-import { createRun, guessAt, useHint, tickRun, remaining, clueSummary } from './game.js';
+import { createRun, guessAt, useHint, tickRun, remaining, clueSummary, markSweep } from './game.js';
 import { paintScene } from './paint.js';
 import { createRenderer } from './render.js';
 import { sound } from './audio.js';
@@ -156,6 +156,10 @@ function panelAt(stageX, stageY) {
 canvas.addEventListener('pointermove', (event) => {
   const pos = renderer.toStage(event.clientX, event.clientY);
   state.mouse = { x: pos.x, y: pos.y, panel: panelAt(pos.x, pos.y) };
+  if (state.screen === 'play' && state.mouse.panel >= 0) {
+    const p = PANELS[state.mouse.panel];
+    markSweep(state.run, (pos.x - p.x) / p.w * SCENE_SIZE, (pos.y - p.y) / p.h * SCENE_SIZE);
+  }
 });
 
 canvas.addEventListener('pointerdown', (event) => {
@@ -278,6 +282,11 @@ function stageRun(sceneIndex, foundIndexes, options = {}) {
       until: run.elapsed + 30,
     };
   }
+  // Seed the sweep map so staged frames show searched cells ticked off:
+  // the top row done, a few more cells below it.
+  (options.swept ?? [0, 1, 2, 3, 4, 5, 9]).forEach((index) => { run.swept[index] = true; });
+  run.sweptRows[0] = true;
+  run.sweepBonus = 200;
   run.message = {
     text: options.message || '',
     kind: options.messageKind || 'good',
@@ -408,6 +417,7 @@ function frame(now) {
   state.time += dt;
   if (state.screen === 'play') {
     tickRun(state.run, dt);
+    if (state.reticle.visible) markSweep(state.run, state.reticle.x, state.reticle.y);
     if (pendingCompleteAt && now >= pendingCompleteAt) {
       state.screen = 'complete';
       pendingCompleteAt = 0;
