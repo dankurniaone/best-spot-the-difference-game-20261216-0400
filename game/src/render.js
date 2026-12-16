@@ -5,10 +5,10 @@
 // can reuse them. Buttons are registered in state.buttons as they are drawn,
 // in stage coordinates, for main.js to hit-test.
 
-import { STAGE, PANELS, SCENE_SIZE, INK, FONT, DISPLAY_FONT } from './config.js';
+import { STAGE, PANELS, SCENE_SIZE, INK, FONT, DISPLAY_FONT, COMBO_SECONDS } from './config.js';
 import { SCENES } from './scenes.js';
 import { paintScene } from './paint.js';
-import { remaining, foundCount, starsFor, formatTime } from './game.js';
+import { remaining, foundCount, starsFor, formatTime, clueKind, clueSummary, CLUE_COLOURS } from './game.js';
 
 function rr(c, x, y, w, h, r) {
   c.beginPath();
@@ -138,6 +138,17 @@ export function createRenderer(canvas) {
     rr(c, 976, 86, 132 * parRatio, 8, 4);
     c.fillStyle = parRatio >= 1 ? INK.coral : INK.mint;
     c.fill();
+    // Combo window draining under the streak: find again before it empties
+    // or the multiplier starts over.
+    if (run.streak > 1) {
+      const leftRatio = Math.max(0, 1 - (run.elapsed - run.lastFindAt) / COMBO_SECONDS);
+      rr(c, 1126, 86, 132, 8, 4);
+      c.fillStyle = 'rgba(255,255,255,0.14)';
+      c.fill();
+      rr(c, 1126, 86, 132 * leftRatio, 8, 4);
+      c.fillStyle = leftRatio < 0.3 ? INK.coral : INK.gold;
+      c.fill();
+    }
   }
 
   function drawRing(x, y, r, index, pulse) {
@@ -234,6 +245,30 @@ export function createRenderer(canvas) {
         c.lineTo(x - 15, y + 15);
         c.stroke();
       });
+      // Score popups float up from the click in both pictures, so the
+      // reward lands where the eye already is.
+      run.popups.forEach((popup) => {
+        const age = run.elapsed - popup.at;
+        if (age < 0 || age > 1.5) return;
+        const rise = age * 46;
+        const alpha = age < 0.15 ? age / 0.15 : Math.max(0, 1 - (age - 0.15) / 1.35);
+        const x = panel.x + popup.x * sx;
+        const y = panel.y + popup.y * sy - 34 - rise;
+        const label = popup.points > 0 ? `+${popup.points.toLocaleString('en-US')}` : `${popup.points}`;
+        c.save();
+        c.globalAlpha = alpha;
+        c.font = `900 27px ${FONT}`;
+        const w = c.measureText(label).width + 26;
+        rr(c, x - w / 2, y - 19, w, 38, 19);
+        c.fillStyle = popup.points > 0 ? 'rgba(20,60,44,0.92)' : 'rgba(90,30,30,0.92)';
+        c.fill();
+        rr(c, x - w / 2, y - 19, w, 38, 19);
+        c.strokeStyle = popup.points > 0 ? INK.mint : INK.coral;
+        c.lineWidth = 2.2;
+        c.stroke();
+        text(c, label, x, y + 1, 27, popup.points > 0 ? '#b8ffd9' : '#ffd3cc', 'center', 900);
+        c.restore();
+      });
       c.restore();
       chip(c, panel.x + 14, panel.y + 14, variant === 0 ? 'PICTURE A' : 'PICTURE B',
         'rgba(16,24,43,0.82)', INK.cream);
@@ -274,6 +309,56 @@ export function createRenderer(canvas) {
       c.arc(x, y, 3.4, 0, Math.PI * 2);
       c.fillStyle = INK.coral;
       c.fill();
+    }
+    // Twin cursor: wherever the mouse (or reticle) sits in one picture, a
+    // ghost ring marks the same spot in the other, so the eye compares the
+    // two details without travelling back and forth.
+    if (state.screen === 'play' && !run.complete) {
+      let focus = null;
+      if (state.mouse.panel >= 0) {
+        const p = PANELS[state.mouse.panel];
+        focus = {
+          panel: state.mouse.panel,
+          x: (state.mouse.x - p.x) / p.w * SCENE_SIZE,
+          y: (state.mouse.y - p.y) / p.h * SCENE_SIZE,
+        };
+      } else if (state.reticle.visible) {
+        focus = { panel: state.reticle.panel, x: state.reticle.x, y: state.reticle.y };
+      }
+      if (focus && focus.x >= 0 && focus.x <= SCENE_SIZE && focus.y >= 0 && focus.y <= SCENE_SIZE) {
+        PANELS.forEach((panel, variant) => {
+          const x = panel.x + focus.x * (panel.w / SCENE_SIZE);
+          const y = panel.y + focus.y * (panel.h / SCENE_SIZE);
+          const ghost = variant !== focus.panel;
+          c.save();
+          c.beginPath();
+          c.arc(x, y, 26, 0, Math.PI * 2);
+          c.strokeStyle = ghost ? 'rgba(255,200,87,0.95)' : 'rgba(255,255,255,0.85)';
+          c.lineWidth = ghost ? 3.4 : 2.4;
+          if (ghost) c.setLineDash([7, 6]);
+          c.stroke();
+          c.setLineDash([]);
+          c.beginPath();
+          c.arc(x, y, 3.2, 0, Math.PI * 2);
+          c.fillStyle = ghost ? INK.gold : '#ffffff';
+          c.fill();
+          if (ghost) {
+            c.font = `800 11px ${FONT}`;
+            const label = 'SAME SPOT';
+            const w = c.measureText(label).width + 16;
+            const ly = y - 44 < panel.y + 24 ? y + 34 : y - 52;
+            rr(c, x - w / 2, ly, w, 20, 10);
+            c.fillStyle = 'rgba(16,24,43,0.88)';
+            c.fill();
+            rr(c, x - w / 2, ly, w, 20, 10);
+            c.strokeStyle = INK.gold;
+            c.lineWidth = 1.6;
+            c.stroke();
+            text(c, label, x, ly + 11, 11, INK.gold, 'center', 800);
+          }
+          c.restore();
+        });
+      }
     }
     // Magnifier lens over whichever picture the mouse is in.
     if (state.magnifier && state.mouse.panel >= 0 && state.screen === 'play') {
@@ -339,14 +424,17 @@ export function createRenderer(canvas) {
   function drawFooter(state) {
     const { run } = state;
     const y = 732;
-    // Progress pips.
+    // Progress pips, tinted by clue kind while still hiding: blue changed
+    // colour, pink vanished, gold moved, mint changed some other way.
     run.scene.diffs.forEach((diff, index) => {
       const x = 34 + index * 34;
       c.beginPath();
       c.arc(x, y + 16, 12, 0, Math.PI * 2);
-      c.fillStyle = run.found[index] ? INK.coral : 'rgba(255,255,255,0.13)';
+      c.fillStyle = run.found[index] ? INK.coral : CLUE_COLOURS[clueKind(diff)];
+      c.globalAlpha = run.found[index] ? 1 : 0.55;
       c.fill();
-      c.strokeStyle = run.found[index] ? '#ffffff' : 'rgba(255,255,255,0.3)';
+      c.globalAlpha = 1;
+      c.strokeStyle = run.found[index] ? '#ffffff' : 'rgba(255,255,255,0.45)';
       c.lineWidth = 2;
       c.stroke();
       if (run.found[index]) text(c, String(index + 1), x, y + 17, 12.5, '#ffffff', 'center', 900);
@@ -369,8 +457,10 @@ export function createRenderer(canvas) {
       c.stroke();
       text(c, run.message.text, 640, y + 23, toastSize, '#ffffff', 'center', 700);
     } else {
-      text(c, 'Click either picture  ·  H hint  ·  B flip  ·  Z lens  ·  Esc scenes',
-        640, y + 23, 16, INK.muted, 'center', 600);
+      // The clue rail: what kinds are still hiding, counted live.
+      text(c, clueSummary(run), 640, y + 15, 19, INK.cream, 'center', 800);
+      text(c, 'blue colour  ·  pink vanished  ·  gold moved  ·  mint changed',
+        640, y + 40, 13.5, INK.faint, 'center', 600);
     }
     // Tool buttons and the flip meter.
     const bx = 892;

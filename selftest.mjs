@@ -4,7 +4,7 @@
 // full clear completes the scene with a par bonus.
 
 import { SCENES } from './game/src/scenes.js';
-import { createRun, guessAt, useHint, remaining, starsFor } from './game/src/game.js';
+import { createRun, guessAt, useHint, remaining, starsFor, clueKind, clueSummary, tickRun } from './game/src/game.js';
 
 let failures = 0;
 function check(ok, label) {
@@ -50,6 +50,29 @@ full.scene.diffs.forEach((diff) => guessAt(full, diff.x, diff.y, 1));
 check(full.complete && remaining(full) === 0, 'clearing the dome completes the scene');
 check(full.parBonus > 0 && starsFor(full) === 3, `par bonus ${full.parBonus}, ${starsFor(full)} stars`);
 check(full.bestStreak === full.scene.diffs.length, 'streak counts every find in a row');
+
+// Clue rail: every difference has a kind, and the summary counts the rest.
+const kinds = new Set(['colour', 'vanished', 'moved', 'changed']);
+SCENES.forEach((scene) => {
+  scene.diffs.forEach((diff) => {
+    if (!kinds.has(clueKind(diff))) check(false, `${scene.id}/${diff.id}: bad clue kind`);
+  });
+});
+const clueRun = createRun(0);
+check(clueSummary(clueRun).startsWith('Still hiding:'), `clue summary: ${clueSummary(clueRun)}`);
+guessAt(clueRun, clueRun.scene.diffs[0].x, clueRun.scene.diffs[0].y, 0);
+check(clueRun.popups.length === 1 && clueRun.popups[0].points > 0, 'find floats a score popup');
+// Combo window: a find after a long pause restarts the streak at one.
+const combo = createRun(0);
+guessAt(combo, combo.scene.diffs[0].x, combo.scene.diffs[0].y, 0);
+combo.elapsed += 5;
+guessAt(combo, combo.scene.diffs[1].x, combo.scene.diffs[1].y, 0);
+check(combo.streak === 2, 'quick second find keeps the combo');
+combo.elapsed += 30;
+tickRun(combo, 0.1);
+check(combo.streak === 0, 'combo drains after the window');
+guessAt(combo, combo.scene.diffs[2].x, combo.scene.diffs[2].y, 0);
+check(combo.streak === 1, 'late find restarts the streak at one');
 
 console.log(failures ? `\n${failures} check(s) failed` : '\nall checks green');
 process.exitCode = failures ? 1 : 0;

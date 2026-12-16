@@ -10,7 +10,9 @@ Two pictures of the same place sit side by side. Some details changed between th
 
 There are six scenes, from a rainy bookshop street to a botanical dome under glass. Each one holds eight to ten differences: a shop number, a cat that left its crate, a cable car that changed colour, a menu price, a frog that hopped away. Later scenes hide more of them and give you a tighter par time.
 
-A find pays 1000 points, and finds in a row pay more. A wrong click costs 200 and tells you whether you were warm or cold. Three hints per scene draw a wide dashed ring near one remaining difference, for 300 points each. Holding flip-compare ghosts picture B over picture A for a few seconds; finds refill that meter. There is a magnifier lens for close work, a keyboard reticle, stars for beating par, and best scores kept in the browser.
+A find pays 1000 points, and finds in a row pay more, as long as each one lands within twelve seconds of the last. The streak bar under the counter shows that window draining. A wrong click costs 200 and tells you whether you were warm or cold.
+
+Wherever your cursor sits in one picture, a ghost ring marks the same spot in the other, so you can compare the two details without looking back and forth. The clue rail along the bottom counts what is still hiding by kind: how many changed colour, how many vanished, how many moved. The progress pips carry the same colours. Three hints per scene draw a wide dashed ring near one remaining difference and name its kind, for 300 points each. Flip-compare ghosts picture B over picture A for a few seconds; finds refill that meter. There is a magnifier lens for close work, a keyboard reticle, stars for beating par, and best scores kept in the browser.
 
 Every picture is drawn in code on a canvas. There are no image files, no fonts to download and no libraries. The sounds are plain oscillators. The game runs offline from its own files.
 

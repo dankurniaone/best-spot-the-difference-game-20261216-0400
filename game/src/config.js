@@ -22,6 +22,7 @@ export const SCORE = {
 };
 
 export const HINTS_PER_SCENE = 3;
+export const COMBO_SECONDS = 12;   // finds inside this window keep the streak alive
 export const FLIP_SECONDS = 4.5;   // a full flip-compare meter lasts this long
 export const FLIP_REFILL = 0.38;   // fraction of the meter one find puts back
 export const BEST_KEY = 'twin-windows.bests.v1';

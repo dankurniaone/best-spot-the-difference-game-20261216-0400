@@ -4,7 +4,7 @@
 // and the clock all live here; render.js only paints what it finds.
 
 import { SCENES } from './scenes.js';
-import { SCORE, HINTS_PER_SCENE, FLIP_SECONDS, FLIP_REFILL } from './config.js';
+import { SCORE, HINTS_PER_SCENE, FLIP_SECONDS, FLIP_REFILL, COMBO_SECONDS } from './config.js';
 
 export function createRun(sceneIndex) {
   const scene = SCENES[sceneIndex];
@@ -29,7 +29,43 @@ export function createRun(sceneIndex) {
     shakePanel: -1,
     shakeUntil: 0,
     lastFoundLabel: '',
+    lastFindAt: -Infinity,
+    popups: [],
   };
+}
+
+/**
+ * What sort of change a difference is, read off its label: 'colour',
+ * 'vanished', 'moved' or plain 'changed'. The clue rail counts the ones
+ * still hiding, so the hunt narrows by kind before it narrows by place.
+ */
+export function clueKind(diff) {
+  const label = diff.label;
+  if (/colour|teal|mint|violet|pink|green|flavour/.test(label)) return 'colour';
+  if (/left|vanished|missing|wandered|flew|hopped|went out|lost its/.test(label)) return 'vanished';
+  if (/moved|swung|turned|jumped|woke|opened|bloomed|grew|shrank|closed|died|dimmed|flipped|rose/.test(label)) return 'moved';
+  return 'changed';
+}
+
+export const CLUE_COLOURS = {
+  colour: '#8fd0ff',
+  vanished: '#ff8fa3',
+  moved: '#ffd166',
+  changed: '#5ee0b8',
+};
+
+/** One line naming the kinds still hiding, e.g. "Still hiding: 2 colour · 1 vanished". */
+export function clueSummary(run) {
+  const counts = {};
+  run.scene.diffs.forEach((diff, index) => {
+    if (run.found[index]) return;
+    const kind = clueKind(diff);
+    counts[kind] = (counts[kind] || 0) + 1;
+  });
+  const parts = ['colour', 'vanished', 'moved', 'changed']
+    .filter((kind) => counts[kind])
+    .map((kind) => `${counts[kind]} ${kind}`);
+  return parts.length ? `Still hiding: ${parts.join('  ·  ')}` : 'Nothing left hiding';
 }
 
 export function remaining(run) {
@@ -79,10 +115,15 @@ export function guessAt(run, x, y, panel) {
   if (index >= 0) {
     run.found[index] = true;
     run.foundAt[index] = run.elapsed;
+    // The streak is a combo, not a tally: dawdle past the window between
+    // finds and it starts again from one.
+    if (run.elapsed - run.lastFindAt > COMBO_SECONDS) run.streak = 0;
+    run.lastFindAt = run.elapsed;
     run.streak += 1;
     run.bestStreak = Math.max(run.bestStreak, run.streak);
     const points = SCORE.find + (run.streak - 1) * SCORE.streakStep;
     run.score += points;
+    run.popups.push({ x, y, points, at: run.elapsed });
     run.flipMeter = Math.min(1, run.flipMeter + FLIP_REFILL);
     run.lastFoundLabel = run.scene.diffs[index].label;
     if (run.hintRing && run.hintRing.index === index) run.hintRing = null;
@@ -107,6 +148,7 @@ export function guessAt(run, x, y, panel) {
   run.streak = 0;
   run.score = Math.max(0, run.score + SCORE.wrong);
   run.wrongMarks.push({ x, y, panel, at: run.elapsed });
+  run.popups.push({ x, y, points: SCORE.wrong, at: run.elapsed });
   run.shakePanel = panel;
   run.shakeUntil = run.elapsed + 0.38;
   const gap = nearestDistance(run, x, y);
@@ -140,7 +182,7 @@ export function useHint(run) {
   };
   run.hintsLeft -= 1;
   run.score = Math.max(0, run.score + SCORE.hint);
-  say(run, `Hint: look inside the dashed ring. ${SCORE.hint}`, 'info');
+  say(run, `Hint: a ${clueKind(pick.diff)} difference hides in the ring. ${SCORE.hint}`, 'info');
   return true;
 }
 
@@ -159,6 +201,8 @@ export function tickRun(run, dt) {
   }
   if (run.hintRing && run.elapsed > run.hintRing.until) run.hintRing = null;
   run.wrongMarks = run.wrongMarks.filter((mark) => run.elapsed - mark.at < 1.1);
+  run.popups = run.popups.filter((popup) => run.elapsed - popup.at < 1.5);
+  if (run.streak > 0 && run.elapsed - run.lastFindAt > COMBO_SECONDS) run.streak = 0;
 }
 
 /** One to three stars: speed against par, minus a nudge for wrong clicks. */

@@ -6,7 +6,7 @@
 
 import { PANELS, SCENE_SIZE, BEST_KEY } from './config.js';
 import { SCENES } from './scenes.js';
-import { createRun, guessAt, useHint, tickRun, remaining } from './game.js';
+import { createRun, guessAt, useHint, tickRun, remaining, clueSummary } from './game.js';
 import { paintScene } from './paint.js';
 import { createRenderer } from './render.js';
 import { sound } from './audio.js';
@@ -59,7 +59,7 @@ function startScene(index) {
   pendingCompleteAt = 0;
   const { scene } = state.run;
   state.run.message = {
-    text: `${scene.name}: ${scene.diffs.length} differences hide between the pictures.`,
+    text: `${scene.name}: ${clueSummary(state.run).replace('Still hiding', 'hiding')}.`,
     kind: 'info',
     until: 4.2,
   };
@@ -262,6 +262,12 @@ function stageRun(sceneIndex, foundIndexes, options = {}) {
     run.found[index] = true;
     run.foundAt[index] = run.elapsed - 3;
   });
+  run.lastFindAt = run.elapsed - 2;
+  if (options.recentFind !== undefined) {
+    run.foundAt[options.recentFind] = run.elapsed - 0.3;
+    const diff = run.scene.diffs[options.recentFind];
+    run.popups = [{ x: diff.x, y: diff.y, points: options.popupPoints ?? 1300, at: run.elapsed - 0.3 }];
+  }
   if (options.hintAround !== undefined) {
     const diff = run.scene.diffs[options.hintAround];
     run.hintRing = {
@@ -286,7 +292,7 @@ function stageShot(name) {
   if (name === 'reef') {
     stageRun(2, [0, 1, 2, 3, 6], {
       elapsed: 68, score: 7250, streak: 4, hintsLeft: 2, hintAround: 7,
-      message: 'Hint: look inside the dashed ring. -300', messageKind: 'info',
+      message: 'Hint: a vanished difference hides in the ring. -300', messageKind: 'info',
     });
     state.magnifier = true;
     // Lens centred just above the diving helmet, small enough that the
@@ -299,18 +305,23 @@ function stageShot(name) {
     });
   } else if (name === 'alpine') {
     stageRun(3, [0, 1, 3, 4, 7], {
-      elapsed: 88, score: 9150, streak: 5,
+      elapsed: 88, score: 9150, streak: 5, recentFind: 0, popupPoints: 1600,
       message: 'Found it: the far cable car turned green. +1600',
     });
+    // Twin cursor resting on the banner, ghost ring marking picture B.
+    state.mouse = { x: PANELS[0].x + 303, y: PANELS[0].y + 432, panel: 0 };
   } else if (name === 'picker') {
     stageRun(0, [], { elapsed: 0, score: 0, streak: 0, message: '' });
     state.screen = 'picker';
   } else {
-    // Cover: the bookshop, four ringed, four still hiding.
+    // Cover: the bookshop, four ringed, four still hiding. The twin cursor
+    // sits on the umbrella so its ghost ring shows in picture B, and the
+    // cat find is still floating its score popup.
     stageRun(0, [0, 1, 2, 4], {
-      elapsed: 42, score: 4650, streak: 3,
-      message: 'Found it: the cat left the crate. +1300',
+      elapsed: 42, score: 4650, streak: 3, recentFind: 4, popupPoints: 1300,
+      message: '',
     });
+    state.mouse = { x: PANELS[0].x + 119, y: PANELS[0].y + 390, panel: 0 };
   }
   // Re-assert the staged mouse on every paint: a browser can fire a
   // pointermove sync at load, which would otherwise move the lens (or
